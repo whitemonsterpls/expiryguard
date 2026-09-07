@@ -1,0 +1,141 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-bg: #F3F4EF;
+  --color-surface: #FFFFFF;
+  --color-ink: #14181A;
+  --color-muted: #5B6360;
+  --color-line: #DCDFDA;
+  --color-brand: #1F4A3A;
+  --color-brandHover: #16362B;
+  --color-ok: #1F4A3A;
+  --color-warn: #B8862E;
+  --color-danger: #B33F32;
+}
+
+.dark {
+  --color-bg: #14171A;
+  --color-surface: #1B1F23;
+  --color-ink: #ECEEF0;
+  --color-muted: #8B9199;
+  --color-line: #2B3136;
+  --color-brand: #4FA080;
+  --color-brandHover: #63B593;
+  --color-ok: #4FA080;
+  --color-warn: #D9A24B;
+  --color-danger: #E0716A;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-body), sans-serif;
+}
+
+/* Плавная смена цветов при переключении темы — без этого фон и рамки
+   меняются мгновенно, что выглядит как "мигание" */
+body,
+div,
+section,
+header,
+footer,
+button,
+a,
+input,
+select,
+li {
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+input,
+select,
+textarea {
+  color-scheme: light;
+  font-family: var(--font-body), sans-serif;
+}
+
+.dark input,
+.dark select,
+.dark textarea {
+  color-scheme: dark;
+}
+
+/* Даты и числа — моноширинным, это буквально главный контент продукта */
+.font-tabular {
+  font-family: var(--font-mono), monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Один продуманный момент входа на лендинге — заголовок, подзаголовок
+   и кнопка проявляются по очереди при загрузке страницы. */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-hero > * {
+  opacity: 0;
+  animation: fade-up 0.6s ease forwards;
+}
+.animate-hero > *:nth-child(1) { animation-delay: 0s; }
+.animate-hero > *:nth-child(2) { animation-delay: 0.1s; }
+.animate-hero > *:nth-child(3) { animation-delay: 0.2s; }
+.animate-hero > *:nth-child(4) { animation-delay: 0.28s; }
+
+/* Новый объект в списке дашборда — мягкое появление вместо резкого скачка.
+   Существующие элементы не переигрывают анимацию, так как React не
+   перемонтирует их при обновлении списка — сработает только для новых. */
+@keyframes item-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-item-in {
+  animation: item-in 0.3s ease;
+}
+
+/* Иконка переключателя темы — небольшой поворот при смене вместо
+   мгновенной подмены картинки. */
+@keyframes toggle-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7) rotate(-25deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-toggle-pop {
+  animation: toggle-pop 0.25s ease;
+}
+
+/* Часть людей намеренно отключает анимации в настройках системы —
+   уважаем этот выбор и не показываем движение вообще. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .animate-hero > * {
+    opacity: 1;
+  }
+}
