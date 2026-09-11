@@ -1,70 +1,85 @@
-# ExpiryGuard — День 1: фундамент
+# ExpiryGuard
 
-Что уже есть в этом каркасе:
-- Next.js 14 (App Router) с Tailwind
-- Авторизация через magic link (Supabase Auth) — без паролей
-- Middleware, защищающий /dashboard от неавторизованных
-- Схема БД с Row Level Security
-- Заготовка дашборда с автосозданием workspace при первом входе
+Never lose a domain, SSL certificate, or subscription to a missed renewal date again.
 
-Что появится на следующих этапах (уже заложено в структуру, но пока не реализовано):
-- День 2: форма добавления доменов/сертификатов + автоопределение даты через WHOIS
-- День 3: email/Telegram-уведомления + cron-проверка
-- День 4: оплата через RoboKassa
-- День 5: лендинг
+ExpiryGuard tracks expiration dates for domains, SSL certificates, and recurring subscriptions, and sends automated reminders via email and Telegram before it's too late — with automatic expiry detection for domains via WHOIS.
 
-## Как запустить у себя (10–15 минут)
+**Live demo:** [expiryguard-gold.vercel.app](https://expiryguard-gold.vercel.app)
 
-### 1. Установи зависимости
+---
+
+## Why this exists
+
+A single expired domain can mean a client's website going down, a lost SSL handshake scaring off visitors, or a forgotten subscription silently charging a card. ExpiryGuard is a small, focused SaaS tool that solves exactly that problem — nothing more, nothing less.
+
+## Features
+
+- **Passwordless auth** — magic link sign-in via Supabase Auth
+- **Automatic domain expiry detection** — WHOIS lookup with support for both international registries (`.com`, `.org`) and country-code registries with non-standard field names (`.ru`)
+- **Multi-channel notifications** — email (Resend) and Telegram (Bot API), with configurable reminders at 30/14/7/1 days before expiry
+- **Duplicate-safe daily cron job** — checks all tracked items and sends alerts without ever double-notifying
+- **Billing** — one-time payment flow via RoboKassa (RU/CIS payment gateway) with signature-verified webhooks, manual renewal reminders, and automatic downgrade on expiry
+- **Light/dark theme** — instant, flash-free toggle via CSS custom properties, no extra dependency
+- **Free tier limit** — 3 tracked items on the free plan, enforced server-side
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Framework | Next.js 14 (App Router), deployed on Vercel |
+| Database & Auth | Supabase (Postgres + Row Level Security) |
+| Email | Resend |
+| Messaging | Telegram Bot API |
+| Payments | RoboKassa |
+| Styling | Tailwind CSS, CSS custom properties for theming |
+| Fonts | Fraunces, IBM Plex Sans, IBM Plex Mono |
+
+No external animation, state-management, or UI component libraries — kept deliberately minimal to reduce long-term maintenance surface.
+
+## Technical highlights
+
+A few problems worth mentioning that came up while building this:
+
+- **WHOIS response shape varies wildly by registry.** International registries return a single object with a field like `expiryDate`; Russian-zone registries return `paid-till`; some registries return an array of records from multiple referral servers. The lookup logic scans all records for any key matching a set of known patterns rather than hardcoding one field name.
+- **Row Level Security + service role separation.** User-facing queries run under RLS policies scoped to `auth.uid()`. The daily cron job and payment webhook run with the Supabase service role key (bypassing RLS by design), since they act across all workspaces without a user session — kept strictly server-side, never exposed to the client.
+- **Next.js Server Actions cache gotcha.** Mutations via Server Actions don't always propagate to already-mounted client components automatically; `router.refresh()` is used explicitly after writes to guarantee the UI reflects the latest server state.
+- **Referential integrity.** `ON DELETE CASCADE` on the notification log's foreign key, so deleting a tracked item doesn't fail after it has an alert history.
+- **Signed webhooks.** The RoboKassa payment webhook verifies an MD5 signature before trusting any payment confirmation, preventing forged payment notifications from granting access.
+- **Build-time vs. request-time execution.** API routes that depend on runtime environment variables are marked `export const dynamic = 'force-dynamic'` and instantiate third-party clients (Resend, Supabase) lazily inside the handler — otherwise Next.js's static analysis at build time can execute the module before environment variables are available, causing the build to fail on Vercel.
+
+## Known limitations
+
+- Automated recurring billing is not implemented — RoboKassa's recurring-charge API requires manual approval from their support team (~3 business days) and business registration, so renewal is currently a one-time payment with an email reminder before expiry.
+- Transactional email is sent from Resend's shared test domain, which only delivers to the account owner's own inbox — a verified custom domain is needed before real users can receive notifications.
+
+## Project structure
+
+```
+app/
+  api/            → route handlers (WHOIS lookup, cron jobs, payment webhook)
+  dashboard/       → authenticated app (tracked items, settings, billing)
+  login/           → magic link auth
+  payment/         → RoboKassa redirect landing pages
+lib/
+  notifications/   → email + Telegram dispatch
+  robokassa.js     → payment URL + webhook signature helpers
+  supabase/        → browser + server Supabase clients
+components/
+  ThemeToggle.jsx
+supabase/
+  schema.sql       → database schema + RLS policies
+```
+
+## Running locally
+
 ```bash
 npm install
-```
-
-### 2. Создай проект в Supabase
-1. Зайди на supabase.com → New project (бесплатно)
-2. Дождись создания проекта (1–2 минуты)
-3. Перейди в SQL Editor → New query
-4. Скопируй содержимое файла `supabase/schema.sql` целиком, вставь и нажми Run
-5. Перейди в Project Settings → API — оттуда возьмёшь ключи для следующего шага
-
-### 3. Настрой переменные окружения
-```bash
-cp .env.example .env.local
-```
-Открой `.env.local` и заполни:
-- `NEXT_PUBLIC_SUPABASE_URL` — Project URL из Supabase
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — anon/public ключ
-- `SUPABASE_SERVICE_KEY` — service_role ключ (понадобится для крона на Дне 3, но лучше сразу вписать)
-
-Остальные переменные (Resend, Telegram, Stripe) пока можно оставить пустыми — они не нужны для Дня 1.
-
-### 4. Включи magic link в Supabase
-1. В Supabase: Authentication → URL Configuration
-2. В поле "Site URL" укажи `http://localhost:3000`
-3. В "Redirect URLs" добавь `http://localhost:3000/auth/callback`
-
-### 5. Запусти проект
-```bash
+cp .env.example .env.local   # fill in Supabase, Resend, Telegram, RoboKassa keys
 npm run dev
 ```
-Открой http://localhost:3000 — тебя перекинет на /login.
 
-### 6. Проверка
-1. Введи свой email на странице логина
-2. Проверь почту — придёт письмо от Supabase со ссылкой для входа
-3. Перейди по ссылке — попадёшь в /dashboard
-4. Должно появиться пустое состояние "Пока ничего не отслеживается"
+Requires a Supabase project with the schema in `supabase/schema.sql` applied via the SQL editor.
 
-Если дошёл до этого экрана — День 1 завершён: авторизация и база данных работают.
+---
 
-## Частые проблемы
-
-**Письмо не приходит.** Проверь папку "Спам". По умолчанию Supabase отправляет письма через свой встроенный сервис с невысоким лимитом — для разработки этого достаточно.
-
-**Ошибка "Invalid Redirect URL".** Проверь, что в Supabase → Authentication → URL Configuration redirect URL указан ТОЧНО `http://localhost:3000/auth/callback`, без слэша в конце.
-
-**После перехода по ссылке — пустая страница вместо /dashboard.** Убедись, что файл `.env.local` заполнен и сервер разработки перезапущен после изменения переменных окружения (Next.js не подхватывает .env на лету).
-
-## Дальше
-
-Как только это заработает — переходим к Дню 2: форма добавления доменов и автоматическое определение даты истечения через WHOIS.
+Built as a solo project to learn full-stack development end to end — from schema design to a deployed, working product.
